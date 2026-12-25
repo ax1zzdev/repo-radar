@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace-manifest.json",
+  "name": "ax1zz",
+  "owner": { "name": "Ax1zz" },
+  "plugins": [
+    {
+      "name": "repo-radar",
+      "source": "./",
+      "description": "Sweep feature references and check semantic tombstones."
+    }
+  ]
+}

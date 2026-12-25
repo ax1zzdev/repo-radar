@@ -50,16 +50,22 @@ impl Filter {
 }
 
 pub fn cache_root() -> Result<PathBuf> {
-    if let Some(path) = env::var_os("REPO_RADAR_CACHE_DIR") {
-        return Ok(PathBuf::from(path));
+    let directory = |key: &str| env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if let Some(path) = directory("REPO_RADAR_CACHE_DIR") {
+        return Ok(path);
     }
-    let path = env::var_os("LOCALAPPDATA")
-        .or_else(|| env::var_os("XDG_CACHE_HOME"))
+    let base = directory("LOCALAPPDATA")
+        .or_else(|| directory("XDG_CACHE_HOME"))
         .or_else(|| {
-            env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache").into_os_string())
+            let home = directory("HOME")?;
+            #[cfg(target_os = "macos")]
+            let cache = home.join("Library").join("Caches");
+            #[cfg(not(target_os = "macos"))]
+            let cache = home.join(".cache");
+            Some(cache)
         })
-        .context("set LOCALAPPDATA or REPO_RADAR_CACHE_DIR")?;
-    Ok(PathBuf::from(path).join("repo-radar"))
+        .context("no user cache directory found; set REPO_RADAR_CACHE_DIR")?;
+    Ok(base.join("repo-radar"))
 }
 
 #[derive(Default)]

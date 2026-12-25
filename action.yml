@@ -1,0 +1,74 @@
+name: repo-radar tombstones
+description: Check a repository for deleted features using regex and semantic rules.
+inputs:
+  version:
+    description: Release tag or version to download
+    default: v0.1.0
+  path:
+    description: Directory to scan
+    default: .
+  config:
+    description: Tombstone file relative to the directory being scanned
+    default: .repo-radar-tombstones.toml
+  lexical-only:
+    description: Skip model loading (semantic rules will be incomplete)
+    default: 'false'
+  build-from-source:
+    description: Build the checked-out action source with Cargo
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Install and run repo-radar
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        REPO: ${{ inputs.path }}
+        CONFIG: ${{ inputs.config }}
+        LEXICAL_ONLY: ${{ inputs.lexical-only }}
+        FROM_SOURCE: ${{ inputs.build-from-source }}
+      run: |
+        set -euo pipefail
+        dir=$(mktemp -d "$RUNNER_TEMP/repo-radar.XXXXXXXX")
+        exe=repo-radar
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) target=x86_64-unknown-linux-gnu ;;
+          macOS-X64) target=x86_64-apple-darwin ;;
+          macOS-ARM64) target=aarch64-apple-darwin ;;
+          Windows-X64) target=x86_64-pc-windows-msvc ;;
+          *) FROM_SOURCE=true ;;
+        esac
+        if [[ $RUNNER_OS == Windows ]]; then exe=repo-radar.exe; fi
+        if [[ $FROM_SOURCE != true ]]; then
+          archive="repo-radar-$target.tar.gz"
+          if [[ $RUNNER_OS == Windows ]]; then archive="repo-radar-$target.zip"; fi
+          base="https://github.com/ax1zzdev/repo-radar/releases/download/v${VERSION#v}"
+          if curl -fsSL --retry 2 "$base/$archive" -o "$dir/$archive"; then
+            # A missing checksum or mismatched digest must never run the archive.
+            (
+              cd "$dir"
+              curl -fsSL --retry 2 "$base/SHA256SUMS.txt" -o SHA256SUMS.txt
+              awk -v file="$archive" '$2 == file {print $1 "  " file}' SHA256SUMS.txt > expected
+              if command -v sha256sum >/dev/null; then
+                sha256sum -c expected
+              else
+                shasum -a 256 -c expected
+              fi
+              if [[ $RUNNER_OS == Windows ]]; then
+                unzip -q "$archive" "$exe"
+              else
+                tar -xzf "$archive" "$exe"
+              fi
+            )
+          else
+            echo "::warning::Release unavailable. Building the action source."
+            FROM_SOURCE=true
+          fi
+        fi
+        if [[ $FROM_SOURCE == true ]]; then
+          (cd "$GITHUB_ACTION_PATH" && cargo build --release --locked --target-dir "$dir/target")
+          exe="target/release/$exe"
+        fi
+        args=(check "$REPO" --config "$CONFIG")
+        if [[ $LEXICAL_ONLY == true ]]; then args+=(--lexical-only); fi
+        "$dir/$exe" "${args[@]}"

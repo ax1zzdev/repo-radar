@@ -1,0 +1,12 @@
+name: Check tombstones
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  check:
+    # The upstream project has only an intentionally failing demo fixture.
+    if: github.repository != 'ax1zzdev/repo-radar'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ax1zzdev/repo-radar@v0.1.0

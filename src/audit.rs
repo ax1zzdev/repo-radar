@@ -280,11 +280,20 @@ impl Rule {
         self.filter.matches(&chunk.path, &chunk.layer)
             && !self.allow.iter().any(|glob| glob.is_match(&chunk.path))
     }
+
+    fn violation(&self, location: Location) -> Violation {
+        Violation {
+            rule_id: self.config.id.clone(),
+            reason: self.config.reason.clone(),
+            location,
+        }
+    }
 }
 
 #[derive(Serialize)]
 pub struct Violation {
     pub rule_id: String,
+    pub reason: String,
     #[serde(flatten)]
     pub location: Location,
 }
@@ -343,12 +352,10 @@ pub fn check(
                 let folded = fold_yo(line);
                 if rule.patterns.iter().any(|regex| regex.is_match(&folded)) {
                     violations
-                        .entry((
-                            rule.config.id.clone(),
-                            chunk.path.clone(),
-                            chunk.start + offset,
-                        ))
-                        .or_insert_with(|| Location::new(&chunk, offset, line, Tag::Lex));
+                        .entry((&rule.config.id, chunk.path.clone(), chunk.start + offset))
+                        .or_insert_with(|| {
+                            rule.violation(Location::new(&chunk, offset, line, Tag::Lex))
+                        });
                 }
             }
         }
@@ -383,22 +390,20 @@ pub fn check(
                     let offset = anchor(&chunk.content, &words);
                     let line = chunk.content.lines().nth(offset).unwrap_or_default();
                     violations
-                        .entry((id.clone(), chunk.path.clone(), chunk.start + offset))
+                        .entry((id, chunk.path.clone(), chunk.start + offset))
                         .and_modify(|hit| {
-                            hit.tag = Tag::Both;
+                            hit.location.tag = Tag::Both;
                         })
-                        .or_insert_with(|| Location::new(&chunk, offset, line, Tag::Sem));
+                        .or_insert_with(|| {
+                            rule.violation(Location::new(&chunk, offset, line, Tag::Sem))
+                        });
                 }
             }
             Err(error) => incomplete.push(format!("{id}: {}", compact(error, 160))),
         }
     }
-    let violations = violations
-        .into_iter()
-        .map(|((rule_id, _, _), location)| Violation { rule_id, location })
-        .collect();
     Ok(Check {
-        violations,
+        violations: violations.into_values().collect(),
         incomplete,
     })
 }
@@ -424,8 +429,8 @@ impl Check {
             let hit = &violation.location;
             let _ = writeln!(
                 out,
-                "{} | {}:{} | {}",
-                violation.rule_id, hit.path, hit.line, hit.snippet
+                "{} | {}:{} | {}\n  Reason: {}",
+                violation.rule_id, hit.path, hit.line, hit.snippet, violation.reason
             );
         }
         for note in &self.incomplete {

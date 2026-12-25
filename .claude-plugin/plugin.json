@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "repo-radar",
+  "version": "0.1.0",
+  "description": "Find remnants of deleted features and check repository tombstones.",
+  "author": { "name": "Ax1zz" },
+  "repository": "https://github.com/ax1zzdev/repo-radar",
+  "license": "MIT",
+  "skills": "./skills/"
+}

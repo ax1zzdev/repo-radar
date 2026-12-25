@@ -1,0 +1,42 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
+      - run: rustup toolchain install 1.96.0 --profile minimal
+      - run: rustup default 1.96.0
+      - run: cargo test --locked
+      - name: Exercise semantic tombstones
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked
+          PATH="$PWD/target/debug:$PATH" sh examples/resurrection-demo/run-demo.sh
+      - name: Parse Windows scripts
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          git ls-files '*.ps1' | ForEach-Object {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $_).Path, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { throw $errors }
+          }
+
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate JSON and POSIX shell syntax
+        run: |
+          git ls-files -z '*.json' | xargs -0 -n1 python3 -m json.tool > /dev/null
+          git ls-files -z '*.sh' | xargs -0 -n1 sh -n

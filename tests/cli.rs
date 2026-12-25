@@ -84,11 +84,48 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn cache_precedence_and_empty_variables() {
+    let fixture = Fixture::new();
+    let local = fixture.base.join("local");
+    let xdg = fixture.base.join("xdg");
+    let home = fixture.base.join("home");
+    #[cfg(target_os = "macos")]
+    let fallback = home.join("Library").join("Caches");
+    #[cfg(not(target_os = "macos"))]
+    let fallback = home.join(".cache");
+    let mut cmd = fixture.command();
+    cmd.arg("index")
+        .arg(&fixture.repo)
+        .env("LOCALAPPDATA", &local)
+        .env("XDG_CACHE_HOME", &xdg)
+        .env("HOME", &home);
+    for (key, expected) in [
+        (None, fixture.base.join("cache")),
+        (Some("REPO_RADAR_CACHE_DIR"), local.join("repo-radar")),
+        (Some("LOCALAPPDATA"), xdg.join("repo-radar")),
+        (Some("XDG_CACHE_HOME"), fallback.join("repo-radar")),
+    ] {
+        if let Some(key) = key {
+            cmd.env(key, "");
+        }
+        let output = cmd.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(expected.join("indexes").is_dir(), "{expected:?}");
+    }
+    let output = cmd.env("HOME", "").output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("REPO_RADAR_CACHE_DIR"));
+}
+
+#[test]
 fn incremental_fts_and_filters() {
     let fixture = Fixture::new();
     fixture.file(".gitignore", "ignoreme.txt\n");
     fixture.file("ignoreme.txt", "звёздами star");
     fixture.file("node_modules/skip.js", "звёздами star");
+    for name in ["lib.so", "lib.dylib", "lib.a", "lib.DLL", "lib.obj"] {
+        fixture.file(name, "звёздами star");
+    }
     fixture.file(
         "docs/payments.md",
         "# Payments\nОплата звёздами Telegram Stars.\n",
@@ -172,6 +209,15 @@ ignore_layers = ["tests"]
     let result = fixture.run("check", &[], 1);
     assert_eq!(result["violations"].as_array().unwrap().len(), 1);
     assert_eq!(result["violations"][0]["path"], "app.py");
+    assert_eq!(result["violations"][0]["reason"], "Removed billing");
+    let output = fixture
+        .command()
+        .arg("check")
+        .arg(&fixture.repo)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Reason: Removed billing"));
     fs::remove_file(fixture.repo.join("app.py")).unwrap();
     assert_eq!(fixture.run("check", &[], 0)["violations"], json!([]));
 }
@@ -220,6 +266,28 @@ fn mcp_handshake_search_and_content_length_ping() {
     let listed = read_json(&mut output);
     assert_eq!(listed["id"], 2);
     assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), 4);
+    for (name, read_only) in [
+        ("radar_search", true),
+        ("radar_sweep", true),
+        ("radar_check_tombstones", true),
+        ("radar_index_status", false),
+    ] {
+        let tool = listed["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .unwrap();
+        assert_eq!(
+            tool["annotations"],
+            json!({
+                "readOnlyHint": read_only,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            })
+        );
+    }
     for (id, name, args) in [
         (3, "radar_index_status", json!({"repo":fixture.repo})),
         (

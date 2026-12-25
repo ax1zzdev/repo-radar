@@ -70,6 +70,12 @@ struct IndexArgs {
 fn tool(name: &str, description: &str, required: &[&str], properties: Value) -> Value {
     json!({
         "name": name, "description": description,
+        "annotations": {
+            "readOnlyHint": name != "radar_index_status",
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        },
         "inputSchema": {"type": "object", "required": required, "properties": properties, "additionalProperties": false}
     })
 }

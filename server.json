@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ax1zzdev/repo-radar",
+  "title": "repo-radar",
+  "description": "Search repositories, sweep six layers and detect deleted features with semantic tombstones.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/ax1zzdev/repo-radar",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "cargo",
+      "identifier": "repo-radar",
+      "version": "0.1.0",
+      "packageArguments": [
+        { "type": "positional", "valueHint": "command", "value": "mcp" }
+      ],
+      "transport": { "type": "stdio" }
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/ax1zzdev/repo-radar:0.1.0",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}

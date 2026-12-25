@@ -1,0 +1,7 @@
+[[tombstone]]
+id = "cash-at-door"
+reason = "Couriers no longer handle cash. Authorize a card before dispatch."
+patterns = ['cash_on_delivery', 'collectCash', 'PAY_AT_DOOR']
+semantic_query = "Cash on delivery: the courier collects cash from the customer at the door, gives change and marks the parcel paid on delivery."
+semantic_threshold = 0.83
+ignore_layers = ["docs", "scripts"]

@@ -3,6 +3,13 @@ name = "repo-radar"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.96"
+description = "Find feature remnants and guard against deleted code returning with regex and semantic tombstones."
+license = "MIT"
+repository = "https://github.com/ax1zzdev/repo-radar"
+homepage = "https://github.com/ax1zzdev/repo-radar"
+readme = "README.md"
+keywords = ["mcp", "semantic-search", "tombstones", "code-search", "cli"]
+categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
 anyhow = "1"
